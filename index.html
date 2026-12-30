@@ -43,6 +43,7 @@ footer{text-align:center;font-size:.9rem;padding:24px 12px}
 .strip a.wa,#dock a.wa{background:#0f6b3f}
 #dock{position:fixed;right:10px;bottom:10px;z-index:6;display:grid}
 footer{padding-bottom:130px}
+@media print{body>:not(#modal){display:none!important}#modal{position:static;background:none}#modal>div{max-height:none}.noprint{display:none}}
 </style>
 </head>
 <body>
@@ -86,7 +87,7 @@ function catalog(){
 function seed(){
  const s=(id,name,owner,phone,village,cats,status)=>({id,name,owner,phone,village,cats,notes:'',status});
  return{ver:2,lang:'en',cart:[],orders:[],
- set:{commissionRate:5,minPayout:100,pin:'1234',url:'',branchName:'Kadambari Union',hotlinePhone:'01774460656',whatsappNumber:'01774460656',fee:20,free:1500,bkash:'01774460656',nagad:'01774460656',rocket:'01774460656'},
+ set:{feeMode:'order_flat',commissionRate:5,minPayout:100,pin:'1234',url:'',branchName:'Kadambari Union',hotlinePhone:'01774460656',whatsappNumber:'01774460656',fee:20,free:1500,bkash:'01774460656',nagad:'01774460656',rocket:'01774460656'},
  products:catalog(),
  shops:[
   s('s1','Sample Gas & Water Store','Demo Owner A','01700000001',0,['gas','water'],'approved'),
@@ -119,7 +120,7 @@ let tt;function toast(m){$('toast').textContent=m;$('toast').style.display='bloc
 const btn=(label,fn,cls='',extra='')=>`<button type="button" class="${cls}" onclick="${fn}" ${extra}>${label}</button>`;
 const opt=(v,label,cur)=>`<option value="${v}" ${String(cur)===String(v)?'selected':''}>${label}</option>`;
 const field=(k,label,type='text')=>`<label>${label}<input type="${type}" value="${esc(F[k])}" oninput="F['${k}']=this.value"></label>`;
-const villages=k=>`<label>${T('Village','গ্রাম')}<select onchange="F['${k}']=this.value;if('${k}'==='v'){F.vset=1;contact()}">${V.map((v,i)=>opt(i,L(v),F[k])).join('')}</select></label>`;
+const villages=k=>`<label>${T('Village','গ্রাম')}<select onchange="F['${k}']=this.value;if('${k}'==='v'){F.vset=1;contact();if($('drawer').classList.contains('open'))drawCart()}">${V.map((v,i)=>opt(i,L(v),F[k])).join('')}</select></label>`;
 
 function art(c){
  const g=c==='gas'?'<path d="M38 22h44v14H38z" fill="none" stroke="#123c4a" stroke-width="6"/><rect x="28" y="34" width="64" height="76" rx="22" fill="#c8372d"/><path d="M28 62h64v18H28z" fill="#f0b429"/>':c==='water'?'<rect x="47" y="8" width="26" height="14" rx="3" fill="#123c4a"/><path d="M50 22h20v10q22 8 22 24v48q0 8-8 8H36q-8 0-8-8V56q0-16 22-24z" fill="#69bde0"/><path d="M30 66h60M30 86h60" stroke="#fff" stroke-width="5"/>':'<path d="M36 18h48L76 34q24 28 18 66-2 12-14 12H40q-12 0-14-12-6-38 18-66z" fill="#e6cf95"/><path d="M42 34h36" stroke="#8a6425" stroke-width="6"/><path d="M60 92V56m0 14-13-12m13 24L45 69m15 1 13-12M60 82l15-13" stroke="#26734a" stroke-width="5" stroke-linecap="round"/>';
@@ -130,7 +131,6 @@ const price=(p,m)=>m==='new'?p.newPrice:p.price;
 const modeName=(m,c)=>m==='new'?(c==='water'?T('New jar','নতুন জার'):T('New cylinder','নতুন সিলিন্ডার')):m==='refill'?(c==='water'?T('Refill','রিফিল'):T('Refill exchange','রিফিল বদল')):'';
 const lines=()=>S.cart.map(c=>({...c,p:find('products',c.id)})).filter(c=>c.p&&c.p.on&&c.p.stock>0);
 const inCart=id=>S.cart.filter(c=>c.id===id).reduce((a,c)=>a+c.qty,0);
-function totals(){const sub=lines().reduce((a,c)=>a+price(c.p,c.mode)*c.qty,0),fee=!sub||sub>=S.set.free?0:S.set.fee;return{sub,fee,total:sub+fee}}
 
 const intl=n=>'88'+digits(n).replace(/^\+?88/,'');
 const hub=(l)=>S.set.branchName==='Kadambari Union'?(l?'কদমবাড়ী ইউনিয়ন':'Kadambari Union'):S.set.branchName;
@@ -170,7 +170,7 @@ async function refresh(){
   if(d.shops.length)S.shops=d.shops;
   (mine.orders||[]).forEach(o=>{const l=find('orders',o.id);l?Object.assign(l,o,{sync:''}):S.orders.push(o)});
   S.orders.sort((a,b)=>b.date-a.date);
-  Object.assign(S.set,d.settings);if(admin_)S.withdrawals=d.withdrawals||[];synced=true;save();
+  Object.assign(S.set,d.settings);if(admin_){S.withdrawals=d.withdrawals||[];loadStock()}synced=true;save();
  }catch(e){synced=false;toast(T('Could not reach the Sheet. Showing saved data.','শিটে সংযোগ হয়নি। সংরক্ষিত তথ্য দেখানো হচ্ছে।'))}
  const typing=document.activeElement&&/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
  if(!typing&&$('modal').style.display!=='grid')render();
@@ -179,9 +179,10 @@ function render(){
  document.documentElement.lang=S.lang;
  const count=lines().reduce((a,c)=>a+c.qty,0);
  const tabs=[['shop','Shop','দোকান'],['join','Shop Registration','দোকান নিবন্ধন'],['mine','My Orders','আমার অর্ডার']];
- $('head').innerHTML=`<div class="row between"><div><h1>${T('UnionHaat','ইউনিয়নহাট')}</h1><small>${esc(hub(S.lang==='bn'))} ${T('Hub • Gas, Water & Rice','হাব • গ্যাস, পানি ও চাল')}</small><br><small>${synced?'🟢 '+T('Synced with Google Sheet','গুগল শিটের সাথে সিঙ্ক'):'🟠 '+T('Offline Cache','অফলাইন ক্যাশ')}</small></div><div class="row">${btn(T('বাংলা','English'),'setLang()')}${btn('🛒 '+N(count),'openCart()','on',`aria-label="${T('Cart','কার্ট')}"`)}</div></div><nav class="row" style="margin-top:8px">${tabs.map(t=>btn(T(t[1],t[2]),`go('${t[0]}')`,tab===t[0]?'on':'')).join('')}</nav>`;
+ $('head').innerHTML=`<div class="row between"><div><h1>${T('UnionHaat','ইউনিয়নহাট')}</h1><small>${esc(hub(S.lang==='bn'))} ${T('Hub • Gas, Water & Rice','হাব • গ্যাস, পানি ও চাল')}</small><br><small>${synced?'🟢 '+T('Synced with Google Sheet','গুগল শিটের সাথে সিঙ্ক'):'🟠 '+T('Offline Cache','অফলাইন ক্যাশ')}</small></div><div class="row">${btn(T('বাংলা','English'),'setLang()')}${btn('🛒 '+N(count),'openCart()','on',`aria-label="${T('Cart','কার্ট')}"`)}</div></div><nav class="row" style="margin-top:8px">${tabs.map(t=>btn(T(t[1],t[2]),`go('${t[0]}')`,tab===t[0]||tab==='portal'&&t[0]==='join'?'on':'')).join('')}</nav>`;
  $('foot').innerHTML=`<p onclick="secret()" style="user-select:none">© 2026 ${T('UnionHaat','ইউনিয়নহাট')}</p><p>${esc(hub(S.lang==='bn'))}${S.set.branchName==='Kadambari Union'?T(', Rajoir, Madaripur',', রাজৈর, মাদারীপুর'):''}</p><p>${T('Developer','ডেভেলপার')}: <a href="mailto:manis.programmer@gmail.com">manis.programmer@gmail.com</a></p><p>${T('Hotline / MFS','হটলাইন / মোবাইল ব্যাংকিং')}: <a href="tel:01774460656">01774460656</a></p>`;
  contact();
+ const note=T(S.set.noticeEn,S.set.noticeBn);if(note&&note!=='—')$('strip').innerHTML+=`<div><b>${esc(note)}</b></div>`;
  ({shop:shopView,join:joinView,mine:mineView,admin:adminView,portal:portalView})[tab]();
  if($('drawer').classList.contains('open'))drawCart();
 }
@@ -207,7 +208,7 @@ function grid(){
   return `<article class="card">${pic(p)}<div class="row">${p.brand?`<span class="badge brand">${esc(brandName(p.brand))}</span>`:''}${p.size?`<span class="badge size">${esc(sz(p.size))}</span>`:''}</div><b>${esc(T(p.en,p.bn))}</b><small>${esc(T(p.den,p.dbn))}</small>
   <span><span class="badge ${off?'out':p.stock<=5?'low':''}">${off?T('Out of stock','স্টক নেই'):p.stock<=5?T('Only ','বাকি ')+N(p.stock):T('In stock','স্টকে আছে')}</span></span>
   ${m?`<div class="row">${['refill','new'].map(x=>btn(modeName(x,p.cat),`modes['${p.id}']='${x}';grid()`,m===x?'on':'')).join('')}</div>`:''}
-  <b style="margin-top:auto">${M(price(p,m))}</b><div class="row between">${btn('−',`step('${p.id}',-1)`)}<span>${N(n)}</span>${btn('+',`step('${p.id}',1)`)}</div>${btn(T('Add to cart','কার্টে দিন'),`add('${p.id}','${m}')`,'pri',off?'disabled':'')}</article>`}).join('')||`<p>${T('No products found. Try another search.','কোনো পণ্য পাওয়া যায়নি। অন্যভাবে খুঁজুন।')}</p>`;
+  <b style="margin-top:auto">${M(price(p,m))}</b>${S.set.feeMode&&S.set.feeMode!=='order_flat'?`<small>${dTag(p.deliveryFee)}</small>`:''}<div class="row between">${btn('−',`step('${p.id}',-1)`)}<span>${N(n)}</span>${btn('+',`step('${p.id}',1)`)}</div>${btn(T('Add to cart','কার্টে দিন'),`add('${p.id}','${m}')`,'pri',off?'disabled':'')}</article>`}).join('')||`<p>${T('No products found. Try another search.','কোনো পণ্য পাওয়া যায়নি। অন্যভাবে খুঁজুন।')}</p>`;
 }
 function step(id,d){qty[id]=Math.max(1,Math.min(find('products',id).stock||1,(qty[id]||1)+d));grid()}
 function add(id,mode){
@@ -225,12 +226,14 @@ function change(i,d){
  c.qty+=d;if(c.qty<1||!d)S.cart.splice(i,1);save();render();
 }
 function drawCart(){
+ if(!isOn(S.set.cod)&&!admin&&F.pay==='cod')F.pay='bkash';
  const t=totals(),items=lines();
  $('drawer').innerHTML=`<div class="row between"><h2>${T('Your cart','আপনার কার্ট')}</h2>${btn('✕','closeCart()','','aria-label="Close"')}</div>`+(!items.length?`<p>${T('Your cart is empty. Add something from the shop.','কার্ট খালি। দোকান থেকে পণ্য যোগ করুন।')}</p>`:
  items.map(c=>{const i=S.cart.findIndex(x=>x.id===c.id&&x.mode===c.mode);return `<div class="card row">${pic(c.p,'thumb')}<div style="flex:1"><b>${esc(full(c.p))}</b><br><small>${modeName(c.mode,c.p.cat)} ${M(price(c.p,c.mode))}</small></div>${btn('−',`change(${i},-1)`)}${N(c.qty)}${btn('+',`change(${i},1)`)}${btn('🗑',`change(${i},0)`,'',`aria-label="${T('Remove','সরান')}"`)}</div>`}).join('')+
- `<p>${T('Subtotal','উপমোট')}: ${M(t.sub)}<br>${T('Delivery','ডেলিভারি')}: ${t.fee?M(t.fee):T('Free','ফ্রি')}<br><b>${T('Total','মোট')}: ${M(t.total)}</b><br><small>${T('Free delivery from ','ফ্রি ডেলিভারি: ')}${M(S.set.free)}${T('',' থেকে')}</small></p>
+ `<p>${T('Subtotal','উপমোট')}: ${M(t.sub)}<br>${T('Product delivery charge','পণ্যের ডেলিভারি চার্জ')}: ${t.fee?M(t.fee):T('Free','ফ্রি')}${t.vfee?'<br>'+T('Village distance fee','গ্রামের দূরত্ব চার্জ')+': '+M(t.vfee):''}<br><b>${T('Total','মোট')}: ${M(t.total)}</b>${!S.set.feeMode||S.set.feeMode==='order_flat'?`<br><small>${T('Free delivery from ','ফ্রি ডেলিভারি: ')}${M(S.set.free)}${T('',' থেকে')}</small>`:''}</p>
  ${field('name',T('Your name','আপনার নাম'))}${field('phone',T('Phone (01XXXXXXXXX)','ফোন (01XXXXXXXXX)'),'tel')}${villages('v')}${field('addr',T('House / landmark','বাড়ি / পরিচিত স্থান'))}
- <label>${T('Payment method','পেমেন্ট পদ্ধতি')}<select onchange="F.pay=this.value;drawCart()">${Object.entries(PAY).map(([k,v])=>opt(k,L(v),F.pay)).join('')}</select></label>
+ <label>${T('Delivery Time','ডেলিভারির সময়')}<select onchange="F.slot=this.value">${Object.entries(SL).map(([k,v])=>opt(k,L(v),F.slot)).join('')}</select></label>
+ <label>${T('Payment method','পেমেন্ট পদ্ধতি')}<select onchange="F.pay=this.value;drawCart()">${Object.entries(PAY).filter(e=>e[0]!=='cod'||isOn(S.set.cod)||admin).map(([k,v])=>opt(k,L(v),F.pay)).join('')}</select></label>
  ${F.pay!=='cod'?`<p class="card">${T('Send Money to','সেন্ড মানি করুন')} <b>${esc(S.set[F.pay])}</b> (${L(PAY[F.pay])}), ${T('amount','পরিমাণ')} <b>${M(t.total)}</b>. ${T('Then enter the TrxID below.','তারপর নিচে TrxID লিখুন।')}</p>${field('trx',T('Transaction ID (TrxID)','ট্রানজেকশন আইডি (TrxID)'))}`:''}
  ${admin?`<label>${T('Order source','অর্ডারের মাধ্যম')}<select onchange="F.channel=this.value">${[['web','Online','অনলাইন'],['phone','Phone','ফোন'],['whatsapp','WhatsApp','হোয়াটসঅ্যাপ']].map(c=>opt(c[0],T(c[1],c[2]),F.channel||'web')).join('')}</select></label>`:''}
  <p style="margin-top:12px">${btn(T('Place order','অর্ডার করুন'),'order()','pri','style="width:100%"')}</p>`);
@@ -243,11 +246,11 @@ function order(){
  if(items.some(c=>inCart(c.id)>c.p.stock))return toast(T('Stock changed. Reduce the quantity.','স্টক বদলেছে। পরিমাণ কমান।'));
  items.forEach(c=>c.p.stock-=c.qty);
  const channel=admin&&F.channel||'web';
- S.orders.unshift({channel,mine:channel==='web',sync:apiUrl()?'waiting':'',id:'UH-'+Math.random().toString(36).slice(2,12).toUpperCase(),date:Date.now(),items:items.map(c=>({id:c.id,cat:c.p.cat,en:full(c.p,'en'),bn:full(c.p,'bn'),mode:c.mode,qty:c.qty,price:price(c.p,c.mode)})),...t,name,phone,v:+F.v,addr,pay:F.pay,trx,status:'pending',shop:''});
+ S.orders.unshift({slot:F.slot||'asap',channel,mine:channel==='web',sync:apiUrl()?'waiting':'',id:'UH-'+Math.random().toString(36).slice(2,12).toUpperCase(),date:Date.now(),items:items.map(c=>({id:c.id,cat:c.p.cat,en:full(c.p,'en'),bn:full(c.p,'bn'),mode:c.mode,qty:c.qty,price:price(c.p,c.mode)})),...t,name,phone,v:+F.v,addr,pay:F.pay,trx,status:'pending',shop:''});
  S.cart=[];F.trx='';F.channel='web';if(!save())return;send({action:'createOrder',order:S.orders[0]});closeCart();results=null;note='';if(channel!=='web')atab='orders';go(channel==='web'?'mine':'admin');toast(T('Order placed','অর্ডার সম্পন্ন হয়েছে'));
 }
 const source=o=>o.shopName?esc(o.shopName):o.shop?esc(find('shops',o.shop)?.name||T('Removed shop','মুছে ফেলা দোকান')):T('Main Hub','প্রধান কেন্দ্র');
-const orderCard=(o,extra='')=>`<div class="card"><div class="row between"><b>${o.id}</b><span class="badge">${L(ST[o.status])}</span></div><small>${new Date(o.date).toLocaleString(S.lang==='bn'?'bn-BD':'en-GB')}</small><br>${o.items.map(i=>`${esc(T(i.en,i.bn))} ${modeName(i.mode,i.cat)} × ${N(i.qty)}`).join('<br>')}${o.v!==undefined?'<br>'+T('Village','গ্রাম')+': '+L(V[o.v]):''}${o.phone?'<br>'+T('Phone','ফোন')+': '+esc(o.phone):''}<br><b>${M(o.total)}</b> (${T('delivery','ডেলিভারি')} ${M(o.fee)})<br>${L(PAY[o.pay])} ${o.trx?'TrxID: '+esc(o.trx):''}<br>${T('Fulfilled by','সরবরাহকারী')}: ${source(o)}${o.channel&&o.channel!=='web'?' ('+esc(o.channel)+')':''}${o.sync?`<br><b class="bad">${o.sync==='failed'?T('Not accepted. Please call us.','গৃহীত হয়নি। আমাদের ফোন করুন।'):T('Not sent yet. Please call to confirm.','এখনো পাঠানো হয়নি। নিশ্চিত করতে ফোন করুন।')}</b>`:''}${extra}</div>`;
+const orderCard=(o,extra='')=>`<div class="card"><div class="row between"><b>${o.id}</b><span class="badge">${L(ST[o.status])}</span></div><small>${new Date(o.date).toLocaleString(S.lang==='bn'?'bn-BD':'en-GB')}</small><br>${o.items.map(i=>`${esc(T(i.en,i.bn))} ${modeName(i.mode,i.cat)} × ${N(i.qty)}`).join('<br>')}${o.v!==undefined?'<br>'+T('Village','গ্রাম')+': '+L(V[o.v]):''}${o.phone?'<br>'+T('Phone','ফোন')+': '+esc(o.phone):''}<br><b>${M(o.total)}</b> (${T('delivery','ডেলিভারি')} ${M(o.fee+(Number(o.vfee)||0))})<br>${L(SL[o.slot||'asap'])}<br>${L(PAY[o.pay])} ${o.trx?'TrxID: '+esc(o.trx):''}<br>${T('Fulfilled by','সরবরাহকারী')}: ${source(o)}${o.channel&&o.channel!=='web'?' ('+esc(o.channel)+')':''}${o.sync?`<br><b class="bad">${o.sync==='failed'?T('Not accepted. Please call us.','গৃহীত হয়নি। আমাদের ফোন করুন।'):T('Not sent yet. Please call to confirm.','এখনো পাঠানো হয়নি। নিশ্চিত করতে ফোন করুন।')}</b>`:''}${extra}</div>`;
 let results=null,note='',seq=0;
 function mineView(){
  const list=results||S.orders.filter(o=>o.mine);
@@ -271,7 +274,8 @@ async function trackOrders(){
 }
 
 function joinView(){
- $('app').innerHTML=`<h2>${T('Become a partner shop','সহযোগী দোকান হোন')}</h2><p>${T('Supply orders as our backup shop.','ব্যাকআপ দোকান হিসেবে অর্ডার সরবরাহ করুন।')}</p><div class="card">${field('sname',T('Shop name','দোকানের নাম'))}${field('owner',T('Owner name','মালিকের নাম'))}${field('sphone',T('Phone','ফোন'),'tel')}${villages('sv')}<label>${T('Categories supplied','যেসব পণ্য সরবরাহ করেন')}</label><div class="row">${Object.entries(CATS).map(([k,v])=>`<label><input type="checkbox" ${F['c_'+k]?'checked':''} onchange="F.c_${k}=this.checked"> ${L(v)}</label>`).join('')}</div>${field('notes',T('Notes','মন্তব্য'))}${field('newpin',T('Choose a shop PIN (4–6 digits, optional)','দোকানের পিন দিন (৪–৬ সংখ্যা, ঐচ্ছিক)'),'password')}<p style="margin-top:12px">${btn(T('Send application','আবেদন পাঠান'),'apply()','pri')}</p></div><p>${btn(T('Shop Owner Login','দোকানদার লগইন'),"go('portal')")}</p>`;
+ if(!isOn(S.set.regOpen)){$('app').innerHTML=seg()+`<p>${T('New registrations are paused.','নতুন নিবন্ধন আপাতত বন্ধ।')}</p>`;return}
+ $('app').innerHTML=seg()+`<h2>${T('Become a partner shop','সহযোগী দোকান হোন')}</h2><p>${T('Supply orders as our backup shop.','ব্যাকআপ দোকান হিসেবে অর্ডার সরবরাহ করুন।')}</p><div class="card">${field('sname',T('Shop name','দোকানের নাম'))}${field('owner',T('Owner name','মালিকের নাম'))}${field('sphone',T('Phone','ফোন'),'tel')}${villages('sv')}<label>${T('Categories supplied','যেসব পণ্য সরবরাহ করেন')}</label><div class="row">${Object.entries(CATS).map(([k,v])=>`<label><input type="checkbox" ${F['c_'+k]?'checked':''} onchange="F.c_${k}=this.checked"> ${L(v)}</label>`).join('')}</div>${field('notes',T('Notes','মন্তব্য'))}${field('newpin',T('Choose a shop PIN (4–6 digits, optional)','দোকানের পিন দিন (৪–৬ সংখ্যা, ঐচ্ছিক)'),'password')}<p style="margin-top:12px">${btn(T('Send application','আবেদন পাঠান'),'apply()','pri')}</p></div>`;
 }
 function apply(){
  const cats=Object.keys(CATS).filter(k=>F['c_'+k]),name=(F.sname||'').trim(),owner=(F.owner||'').trim(),phone=digits(F.sphone);
@@ -296,22 +300,23 @@ async function shopCall(action,extra={}){
  calling=false;
 }
 function portalView(){
- const title=`<h2>${T('Shop Owner Portal','দোকানদার প্যানেল')}</h2>`;
+ const title=seg()+`<h2>${T('Shop Owner Portal','দোকানদার প্যানেল')}</h2>`;
  if(!P||P.status!=='approved'){
-  $('app').innerHTML=title+`<div class="card">${field('lp',T('Registered phone','নিবন্ধিত ফোন'),'tel')}${field('lpin',T('Shop PIN','দোকানের পিন'),'password')}<p style="margin-top:12px">${btn(T('Log in','লগইন'),"shopCall('shopLogin')",'pri')}</p>${P?`<p><b>${T('Shop status','দোকানের অবস্থা')}: ${L(SS[P.status])}</b></p>`:''}</div>`;return;
+  $('app').innerHTML=title+`<div class="card">${field('lp',T('Registered phone','নিবন্ধিত ফোন'),'tel')}${field('lpin',T('Shop PIN','দোকানের পিন'),'password')}<p style="margin-top:12px">${btn(T('Log in','লগইন'),"shopStock=null;shopCall('shopLogin')",'pri')}</p>${P?`<p><b>${T('Shop status','দোকানের অবস্থা')}: ${L(SS[P.status])}</b></p>`:''}</div>`;return;
  }
  const s=P.shop,O=P.orders;
- let h=title+`<p><b>${esc(s.name)}</b></p><div class="row">${[['home','Overview','সারসংক্ষেপ'],['orders','Assigned Orders','আমার অ্যাসাইন করা অর্ডার'],['wallet','Wallet & Withdraw','কমিশন ও উত্তোলন'],['stock','Stock & Availability','স্টক ও অবস্থা']].map(t=>btn(T(t[1],t[2]),`ptab='${t[0]}';render()`,ptab===t[0]?'on':'')).join('')}${btn(T('Refresh','রিফ্রেশ'),"shopCall('shopLogin')")}${btn(T('Log out','লগআউট'),"P=null;F.lpin='';render()",'bad')}</div><br>`;
+ let h=title+`<p><b>${esc(s.name)}</b></p><div class="row">${[['home','Overview','সারসংক্ষেপ'],['orders','Assigned Orders','আমার অ্যাসাইন করা অর্ডার'],['wallet','Wallet & Withdraw','কমিশন ও উত্তোলন'],['stock','Stock & Availability','স্টক ও অবস্থা']].map(t=>btn(T(t[1],t[2]),`ptab='${t[0]}';render()`,ptab===t[0]?'on':'')).join('')}${btn(T('Refresh','রিফ্রেশ'),"shopCall('shopLogin')")}${btn(T('Log out','লগআউট'),"P=null;shopStock=null;F.lpin='';render()",'bad')}</div><br>`;
  const wallet=`<div class="grid">${card(T('Total earned','মোট আয়'),M(P.earned))+card(T('Withdrawn','উত্তোলিত'),M(P.withdrawn))+card(T('Pending withdrawal','অপেক্ষমাণ উত্তোলন'),M(P.pending))+card(T('Available balance','উত্তোলনযোগ্য'),M(P.available))}</div><br>`;
  if(ptab==='home')h+=`<div class="grid">${card(T('Assigned orders','অ্যাসাইন করা অর্ডার'),N(O.length))+card(T('Delivered','পৌঁছে গেছে'),N(O.filter(o=>o.status==='delivered').length))+card(T('Active deliveries','চলমান ডেলিভারি'),N(O.filter(o=>!['delivered','cancelled'].includes(o.status)).length))}</div><br>`+wallet;
- if(ptab==='orders')h+=O.map(o=>{const next={pending:'confirmed',confirmed:'out',out:'delivered'}[o.status];return orderCard({...o,shopName:s.name},`<br>${esc(o.name)}, ${esc(o.addr)}<div class="row"><a href="tel:+88${esc(fullPhone(o.phone))}">📞 ${T('Call Customer','গ্রাহককে ফোন')}</a>${next?btn(T('Mark: ','করুন: ')+L(ST[next]),`ask('${T('Change order status?','অর্ডারের অবস্থা বদলাবেন?')}',()=>shopCall('shopUpdateOrder',{id:'${esc(o.id)}',status:'${next}'}))`,'pri'):''}</div>`)}).join('')||T('No assigned orders yet.','এখনো কোনো অর্ডার দেওয়া হয়নি।');
+ if(ptab==='orders')h+=O.map(o=>{const next={pending:'confirmed',confirmed:'out',out:'delivered'}[o.status];return orderCard({...o,shopName:s.name},`<br>${esc(o.name)}, ${esc(o.addr)}<div class="row">${invBtn(o)}<a href="tel:+88${esc(fullPhone(o.phone))}">📞 ${T('Call Customer','গ্রাহককে ফোন')}</a>${next?btn(T('Mark: ','করুন: ')+L(ST[next]),`ask('${T('Change order status?','অর্ডারের অবস্থা বদলাবেন?')}',()=>shopCall('shopUpdateOrder',{id:'${esc(o.id)}',status:'${next}'}))`,'pri'):''}</div>`)}).join('')||T('No assigned orders yet.','এখনো কোনো অর্ডার দেওয়া হয়নি।');
  if(ptab==='wallet')h+=wallet+`<div class="card"><b>${T('Withdraw Money','টাকা উত্তোলন')}</b> (${T('minimum','সর্বনিম্ন')} ${M(P.min)})<label>${T('Method','মাধ্যম')}<select onchange="F.method=this.value">${['bkash','nagad','rocket'].map(k=>opt(k,L(PAY[k]),F.method)).join('')}</select></label>${field('account',T('Account number','অ্যাকাউন্ট নম্বর'),'tel')}${field('amount',T('Amount ৳','পরিমাণ ৳'),'number')}<p style="margin-top:12px">${btn(T('Request withdrawal','উত্তোলনের অনুরোধ'),'withdraw()','pri')}</p></div>
  <h2>${T('Commission by order','অর্ডারভিত্তিক কমিশন')}</h2>${O.filter(o=>o.status==='delivered').map(o=>`<div class="card"><b>${esc(o.id)}</b><br>${new Date(o.date).toLocaleDateString()}<br>${T('Order total','অর্ডার মোট')} ${M(o.total)}, ${T('products','পণ্য')} ${M(o.sub)}<br>${N(o.commissionRate||0)}% = <b>${M(o.commission||0)}</b></div>`).join('')||T('Nothing yet.','এখনো নেই।')}<h2>${T('Withdrawal History','উত্তোলনের ইতিহাস')}</h2>${P.withdrawals.map(w=>wCard(w)).join('')||T('No requests yet.','কোনো অনুরোধ নেই।')}`;
- if(ptab==='stock')h+=`<div class="card"><label>${T('Shop availability','দোকানের অবস্থা')}<select id="av">${Object.entries(OPEN).map(([k,v])=>opt(k,L(v),s.isOpen)).join('')}</select></label>${Object.entries(CATS).map(([k,v])=>`<label><input type="checkbox" id="has_${k}" ${s.cats.includes(k)?'checked':''}> ${L(v)} ${T('in stock','স্টকে আছে')}</label>`).join('')}<p style="margin-top:12px">${btn(T('Save','সংরক্ষণ'),"shopCall('shopUpdateAvailability',{isOpen:$('av').value,cats:Object.keys(CATS).filter(k=>$('has_'+k).checked)})",'pri')}</p></div>`;
+ if(ptab==='stock')h+=`<div class="card"><label>${T('Shop availability','দোকানের অবস্থা')}<select id="av">${Object.entries(OPEN).map(([k,v])=>opt(k,L(v),s.isOpen)).join('')}</select></label>${Object.entries(CATS).map(([k,v])=>`<label><input type="checkbox" id="has_${k}" ${s.cats.includes(k)?'checked':''}> ${L(v)} ${T('in stock','স্টকে আছে')}</label>`).join('')}<p style="margin-top:12px">${btn(T('Save','সংরক্ষণ'),"shopStock=null;shopCall('shopUpdateAvailability',{isOpen:$('av').value,cats:Object.keys(CATS).filter(k=>$('has_'+k).checked)})",'pri')}</p></div>`+stockPanel(s);
  $('app').innerHTML=h;
 }
 const fullPhone=v=>('0'+String(v)).slice(-11);
 function withdraw(){
+ if(!isOn(S.set.wdOpen))return toast(T('Withdrawals are paused.','উত্তোলন আপাতত বন্ধ।'));
  const amount=Number(digits(F.amount)),account=digits(F.account),method=F.method||'bkash';
  if(!(amount>=P.min&&amount<=P.available))return toast(T('Check the amount and your balance.','পরিমাণ ও ব্যালেন্স যাচাই করুন।'));
  if(!/^01[3-9]\d{8,9}$/.test(account))return toast(T('Enter a valid account number.','সঠিক অ্যাকাউন্ট নম্বর দিন।'));
@@ -330,6 +335,61 @@ async function payout(id,status){
   try{const r=await api({action:'processWithdrawal',id,status,trx});if(!r.ok)return toast(r.error);S.withdrawals=r.withdrawals;save();render()}catch(e){toast(T('No connection. Try again.','সংযোগ নেই। আবার চেষ্টা করুন।'))}
  });
 }
+const SL={asap:['ASAP (Urgent)','এখনই চাই (জরুরি)'],am:['Morning (8 AM – 12 PM)','সকাল (৮টা – ১২টা)'],pm:['Afternoon (2 PM – 6 PM)','বিকাল (২টা – ৬টা)']};
+const isOn=x=>String(x)!=='0';
+const vfees=()=>{try{return JSON.parse(S.set.villageFees||'[]')}catch(e){return[]}};
+const dTag=f=>Number(f)?T('Delivery: ','ডেলিভারি: ')+M(f):T('Free delivery','ফ্রি ডেলিভারি');
+let shopStock=null,allStock=null,INV={};
+function totals(){
+ const l=lines(),sub=l.reduce((a,c)=>a+price(c.p,c.mode)*c.qty,0),d=c=>Number(c.p.deliveryFee)||0,m=S.set.feeMode;
+ const fee=!sub?0:m==='per_product'?l.reduce((a,c)=>a+d(c)*c.qty,0):m==='max_item'?Math.max(...l.map(d)):sub>=S.set.free?0:Number(S.set.fee);
+ const vfee=sub&&F.v!==undefined?Number(vfees()[F.v])||0:0;
+ return{sub,fee,vfee,total:sub+fee+vfee};
+}
+async function stockCall(action,extra={}){
+ try{const r=await api({action,phone:digits(F.lp).replace(/^\+?88/,''),pin:digits(F.lpin),...extra});if(!r.ok||!r.stock)throw r;
+  shopStock=Object.fromEntries(r.stock.map(x=>[x.productId,x.qty]));if(action==='saveShopStock')toast(T('Stock saved','স্টক সংরক্ষিত'));render()}
+ catch(e){shopStock=shopStock||false;toast(e.error||T('Could not load or save stock.','স্টক আনা বা সংরক্ষণ করা যায়নি।'));render()}
+}
+async function loadStock(){
+ if(!S.adminKey||!apiUrl())return;
+ try{const r=await api({action:'getAllShopStock'});if(r.ok&&r.stock){allStock=r.stock;if(tab==='admin'&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName))render()}}catch(e){}
+}
+function stockPanel(s){
+ if(shopStock===null){shopStock=undefined;setTimeout(()=>stockCall('getShopStock'))}
+ if(shopStock===false)return btn(T('Retry loading stock','আবার চেষ্টা করুন'),"shopStock=null;render()");
+ if(!shopStock)return T('Loading stock…','স্টক আনা হচ্ছে…');
+ const list=S.products.filter(p=>p.on!==false&&s.cats.includes(p.cat));
+ return `<p class="badge">${T('Products','মোট পণ্য')}: ${N(list.length)} • ${T('In stock','স্টকে আছে')}: ${N(list.filter(p=>shopStock[p.id]>0).length)}</p><div class="card">${list.map(p=>`<label>${esc(full(p))}<input type="number" min="0" value="${esc(shopStock[p.id]??'')}" oninput="shopStock['${esc(p.id)}']=this.value"></label>`).join('')}<p style="margin-top:12px">${btn(T('Save Stock','স্টক সংরক্ষণ'),"stockCall('saveShopStock',{items:Object.entries(shopStock).filter(e=>e[1]!=='').map(e=>({productId:e[0],qty:e[1]}))})",'pri')}</p></div>`;
+}
+function stockBox(s){
+ if(!allStock)return `<div class="card">${T('Stock not loaded. Check the admin key and refresh.','স্টক লোড হয়নি। অ্যাডমিন কী দেখে রিফ্রেশ করুন।')}</div>`;
+ const rows=allStock.filter(r=>r.shopId===s.id);
+ return `<div class="card">${rows.length?`<b>${T('Total stock','মোট স্টক')}: ${N(rows.reduce((a,r)=>a+Number(r.qty),0))}</b><br>`+rows.map(r=>{const p=find('products',r.productId);return `<span class="badge ${r.qty==0?'out':r.qty<=5?'low':''}">${esc(p?full(p):r.productId)}: ${N(r.qty)}</span>`}).join(' '):T('No stock updated yet','এখনো স্টক আপডেট করা হয়নি')}</div>`;
+}
+function shopOptions(o){
+ const need={};o.items.forEach(i=>need[i.id]=(need[i.id]||0)+i.qty);
+ const rank=s=>s.isOpen==='closed'||s.isOpen===false?3:s.isOpen==='busy'?2:Object.entries(need).every(([id,q])=>(allStock||[]).some(r=>r.shopId===s.id&&r.productId===id&&r.qty>=q))?0:1;
+ const tag=[['🟢 Open • In Stock','🟢 খোলা • স্টক আছে'],['🟡 Open • Check Stock','🟡 খোলা • স্টক যাচাই করুন'],['🟠 Busy','🟠 ব্যস্ত'],['🔴 Closed','🔴 বন্ধ']];
+ return S.shops.filter(s=>s.id===o.shop||s.status==='approved'&&o.items.every(i=>s.cats.includes(i.cat))).sort((a,b)=>rank(a)-rank(b)).map(s=>opt(s.id,L(tag[rank(s)])+' — '+esc(s.name),o.shop)).join('');
+}
+const invBtn=o=>{INV[o.id]=o;return btn(T('Invoice','রসিদ'),`invoice('${esc(o.id)}')`)};
+function invoice(id){
+ const o=INV[id],v=V[o.v]?L(V[o.v]):'';
+ const rows=o.items.map(i=>`${N(i.qty)} × ${T(i.en,i.bn)} ${modeName(i.mode,i.cat)} @ ${M(i.price)} = ${M(i.qty*i.price)}`);
+ const text=[T('UnionHaat','ইউনিয়নহাট')+' • '+hub(S.lang==='bn'),S.set.hotlinePhone,o.id+' • '+new Date(o.date).toLocaleString(),L(SL[o.slot||'asap']),`${o.name||''} ${o.phone||''}`,`${v}, ${o.addr||''}`,'',...rows,'',`${T('Subtotal','উপমোট')}: ${M(o.sub)}`,`${T('Delivery','ডেলিভারি')}: ${M(o.fee)}`,`${T('Village fee','দূরত্ব চার্জ')}: ${M(o.vfee||0)}`,`${T('Total','মোট')}: ${M(o.total)}`,`${L(PAY[o.pay])} ${o.trx||''}`].join('\n');
+ modal(`<pre style="white-space:pre-wrap;font:14px monospace">${esc(text)}</pre><div class="row noprint">${btn(T('Print','প্রিন্ট করুন'),'window.print()','pri')}<a target="_blank" rel="noopener" href="${esc('https://wa.me/'+intl(o.phone||'')+'?text='+encodeURIComponent(text))}">${T('Send on WhatsApp','হোয়াটসঅ্যাপে পাঠান')}</a>${btn('✕','shut()')}</div>`);
+}
+function csv(name,rows){
+ const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));a.download=name+'.csv';a.click();
+}
+function exportCsv(k){
+ if(k==='orders')csv(k,[['id','date','status','name','phone','village','address','items','sub','delivery','villageFee','total','payment','trx','slot','shop'],...S.orders.map(o=>[o.id,new Date(o.date).toISOString(),o.status,o.name,o.phone,V[o.v]?.[0],o.addr,o.items.map(i=>i.qty+'x '+i.en).join('; '),o.sub,o.fee,o.vfee||0,o.total,o.pay,o.trx,o.slot,o.shop])]);
+ if(k==='withdrawals')csv(k,[['id','date','shop','amount','method','account','status','trx'],...(S.withdrawals||[]).map(w=>[w.id,new Date(w.date).toISOString(),w.shopName,w.amount,w.method,w.account,w.status,w.trx])]);
+ if(k==='stock'){if(!allStock)return toast(T('Stock not loaded yet.','স্টক এখনো লোড হয়নি।'));csv(k,[['shop','product','qty'],...allStock.map(r=>[find('shops',r.shopId)?.name||r.shopId,find('products',r.productId)?full(find('products',r.productId),'en'):r.productId,r.qty])])}
+}
+const seg=()=>`<div class="row" style="flex-wrap:nowrap;margin-bottom:10px">${[['join','Shop Registration','দোকান নিবন্ধন'],['portal','Shop Login','দোকানদার লগইন']].map(x=>btn(T(x[1],x[2]),`go('${x[0]}')`,tab===x[0]?'on':'','style="flex:1"')).join('')}</div>`;
 function modal(h){$('box').innerHTML=h;$('modal').style.display='grid'}
 function shut(){$('modal').style.display='none'}
 function ask(msg,fn){yesFn=fn;modal(`<p>${msg}</p><div class="row" style="margin-top:12px">${btn(T('Yes','হ্যাঁ'),'shut();yesFn()','pri')}${btn(T('Cancel','বাতিল'),'shut()')}</div>`)}
@@ -342,7 +402,7 @@ function login(){if($('pin').value!==S.set.pin)return toast(T('Wrong PIN','ভ�
 
 function adminView(){
  const names={overview:['Overview','সারসংক্ষেপ'],orders:['Orders','অর্ডার'],products:['Products','পণ্য'],shops:['Partner Shops','সহযোগী দোকান'],withdrawals:['Withdrawals','উত্তোলন রিকোয়েস্ট'],settings:['Settings','সেটিংস']};
- let h=`<div class="row">${Object.entries(names).map(([k,v])=>btn(L(v)+(k==='withdrawals'?' ('+N((S.withdrawals||[]).filter(w=>w.status==='pending').length)+')':''),`atab='${k}';render()`,atab===k?'on':'')).join('')}${btn(T('Lock','লক'),"admin=false;go('shop')",'bad')}</div><h2>${L(names[atab])}</h2>`;
+ let h=`<div class="row">${Object.entries(names).map(([k,v])=>btn(L(v)+(k==='withdrawals'?' ('+N((S.withdrawals||[]).filter(w=>w.status==='pending').length)+')':''),`atab='${k}';render();if(atab==='shops'||atab==='orders')loadStock()`,atab===k?'on':'')).join('')}${btn(T('Lock','লক'),"admin=false;go('shop')",'bad')}</div><h2>${L(names[atab])}</h2>`;
  const O=S.orders;
  if(atab==='overview'){
   const done=O.filter(o=>o.status==='delivered'),sum={};
@@ -354,12 +414,22 @@ function adminView(){
  if(atab==='orders'){
   h+=btn(T('Log phone / WhatsApp order','ফোন / হোয়াটসঅ্যাপ অর্ডার লিখুন'),"F.channel='phone';go('shop');toast(T('Add items, then open the cart.','পণ্য যোগ করে কার্ট খুলুন।'))",'pri')+'<br><br>';
   h+=`<select onchange="filter=this.value;render()">${opt('all',T('All statuses','সব অবস্থা'),filter)}${Object.entries(ST).map(([k,v])=>opt(k,L(v),filter)).join('')}</select><br><br>`;
-  h+=O.filter(o=>filter==='all'||o.status===filter).map(o=>orderCard(o,`<br>${esc(o.name)}, <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>${L(V[o.v])}, ${esc(o.addr)}<label>${T('Status','অবস্থা')}<select onchange="setStatus('${o.id}',this.value)">${Object.entries(ST).map(([k,v])=>opt(k,L(v),o.status)).join('')}</select></label><label>${T('Assign to','দায়িত্ব দিন')}<select onchange="assign('${o.id}',this.value)">${opt('',T('Main Hub','প্রধান কেন্দ্র'),o.shop)}${S.shops.filter(s=>s.id===o.shop||s.status==='approved'&&o.items.every(i=>s.cats.includes(i.cat))).map(s=>opt(s.id,esc(s.name)+' ('+L(OPEN[s.isOpen||'open'])+')',o.shop)).join('')}</select></label>`)).join('')||T('No orders.','কোনো অর্ডার নেই।');
+  h+=O.filter(o=>filter==='all'||o.status===filter).map(o=>orderCard(o,`<br>${invBtn(o)}<br>${esc(o.name)}, <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a><br>${L(V[o.v])}, ${esc(o.addr)}<label>${T('Status','অবস্থা')}<select onchange="setStatus('${o.id}',this.value)">${Object.entries(ST).map(([k,v])=>opt(k,L(v),o.status)).join('')}</select></label><label>${T('Assign to','দায়িত্ব দিন')}<select onchange="assign('${o.id}',this.value)">${opt('',T('Main Hub','প্রধান কেন্দ্র'),o.shop)}${shopOptions(o)}</select></label>`)).join('')||T('No orders.','কোনো অর্ডার নেই।');
  }
- if(atab==='products')h+=btn(T('Add product','পণ্য যোগ করুন'),'edit()','pri')+'<br><br>'+S.products.map(p=>`<div class="card row">${pic(p,'thumb')}<div style="flex:1"><b>${esc(full(p))}</b><br>${M(p.price)}${dual(p)?' / '+M(p.newPrice):''}, ${T('stock','স্টক')} ${N(p.stock)}, ${p.on?T('On sale','বিক্রিতে'):T('Hidden from sale','বিক্রি বন্ধ')}</div>${btn(T('Edit','সম্পাদনা'),`edit('${p.id}')`)}${btn(T('Delete','মুছুন'),`del('products','${p.id}')`,'bad')}</div>`).join('');
- if(atab==='shops')h+=S.shops.map(s=>`<div class="card"><b>${esc(s.name)}</b> <span class="badge">${L(SS[s.status])}</span><br>${esc(s.owner)}, <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a><br>${L(V[s.village])}: ${s.cats.map(c=>L(CATS[c])).join(', ')}<br>${esc(s.notes)}<br>${T('Assigned orders','দায়িত্বপ্রাপ্ত অর্ডার')}: ${N(O.filter(o=>o.shop===s.id).length)}<br>${L(OPEN[s.isOpen||'open'])}${s.status==='approved'?`<label>${T('Commission %','কমিশন %')}<input id="rate_${s.id}" inputmode="decimal" value="${esc(s.commissionRate)}" placeholder="${S.set.commissionRate}"></label><label>${T('Shop login PIN','দোকানের লগইন পিন')}<input id="pin_${s.id}" inputmode="numeric" value="${esc(s.pin)}"></label>${btn(T('Save PIN & rate','পিন ও হার সংরক্ষণ'),`saveTerms('${s.id}')`)}`:''}<div class="row">${btn(T('Approve','অনুমোদন'),`shopStatus('${s.id}','approved')`,'pri')}${btn(T('Suspend','স্থগিত'),`shopStatus('${s.id}','suspended')`)}${btn(T('Reject','প্রত্যাখ্যান'),`shopStatus('${s.id}','rejected')`)}${btn(T('Delete','মুছুন'),`del('shops','${s.id}')`,'bad')}</div></div>`).join('');
+ if(atab==='products')h+=btn(T('Add product','পণ্য যোগ করুন'),'edit()','pri')+'<br><br>'+S.products.map(p=>`<div class="card row">${pic(p,'thumb')}<div style="flex:1"><b>${esc(full(p))}</b><br>${M(p.price)}${dual(p)?' / '+M(p.newPrice):''}, ${T('stock','স্টক')} ${N(p.stock)}, ${dTag(p.deliveryFee)}, ${p.on?T('On sale','বিক্রিতে'):T('Hidden from sale','বিক্রি বন্ধ')}</div>${btn(T('Edit','সম্পাদনা'),`edit('${p.id}')`)}${btn(T('Delete','মুছুন'),`del('products','${p.id}')`,'bad')}</div>`).join('');
+ if(atab==='shops')h+=S.shops.map(s=>`<div class="card"><b>${esc(s.name)}</b> <span class="badge">${L(SS[s.status])}</span><br>${esc(s.owner)}, <a href="tel:${esc(s.phone)}">${esc(s.phone)}</a><br>${L(V[s.village])}: ${s.cats.map(c=>L(CATS[c])).join(', ')}<br>${esc(s.notes)}<br>${T('Assigned orders','দায়িত্বপ্রাপ্ত অর্ডার')}: ${N(O.filter(o=>o.shop===s.id).length)}<br>${L(OPEN[s.isOpen||'open'])}${s.status==='approved'?stockBox(s):''}${s.status==='approved'?`<label>${T('Commission %','কমিশন %')}<input id="rate_${s.id}" inputmode="decimal" value="${esc(s.commissionRate)}" placeholder="${S.set.commissionRate}"></label><label>${T('Shop login PIN','দোকানের লগইন পিন')}<input id="pin_${s.id}" inputmode="numeric" value="${esc(s.pin)}"></label>${btn(T('Save PIN & rate','পিন ও হার সংরক্ষণ'),`saveTerms('${s.id}')`)}`:''}<div class="row">${btn(T('Approve','অনুমোদন'),`shopStatus('${s.id}','approved')`,'pri')}${btn(T('Suspend','স্থগিত'),`shopStatus('${s.id}','suspended')`)}${btn(T('Reject','প্রত্যাখ্যান'),`shopStatus('${s.id}','rejected')`)}${btn(T('Delete','মুছুন'),`del('shops','${s.id}')`,'bad')}</div></div>`).join('');
  if(atab==='withdrawals')h+=btn(T('Refresh Data','তথ্য রিফ্রেশ'),'refresh()','pri')+'<br><br>'+((S.withdrawals||[]).slice().sort((a,b)=>b.date-a.date).map(w=>wCard(w,'<br>'+esc(w.shopName)+(w.status==='pending'?`<input id="tx_${esc(w.id)}" placeholder="TrxID"><div class="row">${btn(T('Approve & Mark Paid','অনুমোদন ও পরিশোধ'),`payout('${esc(w.id)}','paid')`,'pri')}${btn(T('Reject','প্রত্যাখ্যান'),`payout('${esc(w.id)}','rejected')`,'bad')}</div>`:''))).join('')||T('No requests.','কোনো অনুরোধ নেই।'));
- if(atab==='settings')h+=btn(T('Refresh Data','তথ্য রিফ্রেশ'),'refresh()','pri')+`<div class="card"><label>Apps Script Web App URL<input id="set_url" value="${esc(apiUrl())}"></label><label>${T('Sheet admin key (stays on this device)','শিট অ্যাডমিন কী (শুধু এই ডিভাইসে)')}<input id="set_key" type="password" value="${esc(S.adminKey)}"></label>${[['commissionRate','Default commission %','ডিফল্ট কমিশন %'],['minPayout','Minimum withdrawal ৳','সর্বনিম্ন উত্তোলন ৳'],['branchName','Union / branch name','ইউনিয়ন / শাখার নাম'],['hotlinePhone','Hotline number','হটলাইন নম্বর'],['whatsappNumber','WhatsApp number','হোয়াটসঅ্যাপ নম্বর'],['pin','New PIN (4–8 digits)','নতুন পিন (৪–৮ সংখ্যা)'],['fee','Delivery fee ৳','ডেলিভারি চার্জ ৳'],['free','Free delivery from ৳','ফ্রি ডেলিভারি সীমা ৳'],['bkash','bKash number','বিকাশ নম্বর'],['nagad','Nagad number','নগদ নম্বর'],['rocket','Rocket number','রকেট নম্বর']].map(x=>`<label>${T(x[1],x[2])}<input id="set_${x[0]}" value="${esc(S.set[x[0]])}"></label>`).join('')}<div class="row" style="margin-top:12px">${btn(T('Save settings','সেটিংস সংরক্ষণ'),'saveSet()','pri')}${btn(T('Reset demo data','ডেমো ডেটা রিসেট'),'reset()','bad')}</div></div>`;
+ if(atab==='settings'){
+  const inp=(k,a,b,type='text')=>`<label>${T(a,b)}<input id="set_${k}" type="${type}" value="${esc(S.set[k]??'')}"></label>`;
+  const tog=(k,a,b)=>`<label><input type="checkbox" id="set_${k}" ${isOn(S.set[k])?'checked':''}> ${T(a,b)}</label>`;
+  const box=(a,b,x)=>`<div class="card"><h2>${T(a,b)}</h2>${x}</div>`;
+  h+=box('Sync & Security','সিঙ্ক ও নিরাপত্তা',`<label>Apps Script Web App URL<input id="set_url" value="${esc(apiUrl())}"></label><label>ADMIN_KEY (${T('stays on this device','এই ডিভাইসেই থাকে')})<input id="set_key" type="password" value="${esc(S.adminKey)}"></label>${inp('pin','Admin PIN','অ্যাডমিন পিন')}<p>${btn(T('Force Full Sync','সম্পূর্ণ সিঙ্ক'),'refresh()')}</p>`)
+  +box('Store & Contact','দোকান ও যোগাযোগ',inp('branchName','Union / branch name','ইউনিয়ন / শাখা')+inp('hotlinePhone','Hotline','হটলাইন')+inp('whatsappNumber','WhatsApp','হোয়াটসঅ্যাপ')+inp('bkash','bKash','বিকাশ')+inp('nagad','Nagad','নগদ')+inp('rocket','Rocket','রকেট')+inp('tgToken','Telegram Bot Token','টেলিগ্রাম বট টোকেন','password')+inp('tgChat','Telegram Chat ID','টেলিগ্রাম চ্যাট আইডি'))
+  +box('Delivery & Pricing','ডেলিভারি ও চার্জ',`<label>${T('Delivery fee mode','ডেলিভারি চার্জের ধরন')}<select id="set_feeMode">${['order_flat','per_product','max_item'].map(m=>opt(m,m,S.set.feeMode)).join('')}</select></label>`+inp('fee','Flat delivery fee ৳','নির্দিষ্ট চার্জ ৳')+inp('free','Free delivery minimum ৳ (flat mode)','ফ্রি ডেলিভারি সীমা ৳')+tog('cod','Cash on Delivery ON','ক্যাশ অন ডেলিভারি চালু')+inp('noticeEn','Service notice (EN)','নোটিশ (ইংরেজি)')+inp('noticeBn','Service notice (BN)','নোটিশ (বাংলা)')+`<details><summary>${T('Extra fee by village ৳','গ্রামভিত্তিক অতিরিক্ত চার্জ ৳')}</summary>${V.map((v,i)=>`<label>${L(v)}<input id="vf_${i}" type="number" min="0" value="${Number(vfees()[i])||0}"></label>`).join('')}</details>`)
+  +box('Commission & Payouts','কমিশন ও উত্তোলন',inp('commissionRate','Default commission %','ডিফল্ট কমিশন %')+inp('minPayout','Minimum withdrawal ৳','সর্বনিম্ন উত্তোলন ৳')+tog('regOpen','Accept new shop registrations','নতুন দোকান নিবন্ধন চালু')+tog('wdOpen','Accept withdrawal requests','উত্তোলন অনুরোধ চালু'))
+  +btn(T('Save settings','সেটিংস সংরক্ষণ'),'saveSet()','pri')
+  +box('Data & Maintenance','মেইনটেন্যান্স ও ডেটা',`<div class="row">${[['orders','Export Orders (CSV)','অর্ডার CSV'],['withdrawals','Export Withdrawals (CSV)','উত্তোলন CSV'],['stock','Export Stock Summary (CSV)','স্টক CSV']].map(x=>btn(T(x[1],x[2]),`exportCsv('${x[0]}')`)).join('')}${btn(T('Reset Local Cache','লোকাল ক্যাশ রিসেট'),'reset()','bad')}</div>`);
+ }
  $('app').innerHTML=h;
 }
 function setStatus(id,v){
@@ -372,17 +442,24 @@ function assign(id,v){find('orders',id).shop=v;save();send({action:'updateOrder'
 function shopStatus(id,v){find('shops',id).status=v;save();send({action:'updateShopStatus',id,status:v});render()}
 function del(k,id){ask(T('Delete this permanently?','স্থায়ীভাবে মুছবেন?'),()=>{S[k]=S[k].filter(x=>x.id!==id);save();send({action:k==='shops'?'deleteShop':'deleteProduct',id});render()})}
 function saveSet(){
- const g=k=>digits($('set_'+k).value),fee=Number(g('fee')),free=Number(g('free'));
- if(!/^\d{4,8}$/.test(g('pin'))||!(fee>=0)||!(free>=0)||!$('set_branchName').value.trim()||!['bkash','nagad','rocket','hotlinePhone','whatsappNumber'].every(k=>phoneOK(g(k))))return toast(T('Check the PIN, amounts and numbers.','পিন, টাকা ও নম্বর যাচাই করুন।'));
- Object.assign(S.set,{pin:g('pin'),fee,free,bkash:g('bkash'),nagad:g('nagad'),rocket:g('rocket'),commissionRate:Math.min(100,Number(g('commissionRate'))||0),minPayout:Number(g('minPayout'))||100,hotlinePhone:g('hotlinePhone'),whatsappNumber:g('whatsappNumber'),branchName:$('set_branchName').value.trim(),url:$('set_url').value.trim()===SHEET_API_URL?'':$('set_url').value.trim()});S.adminKey=$('set_key').value.trim();
- ['commissionRate','minPayout','fee','free','bkash','nagad','rocket','branchName','hotlinePhone','whatsappNumber'].forEach(name=>send({action:'saveSetting',name,value:S.set[name]}));if(save())toast(T('Saved','সংরক্ষিত'));render();
+ const val=k=>$('set_'+k).value.trim(),g=k=>digits(val(k)),num=['fee','free','commissionRate','minPayout'];
+ if(!/^\d{4,8}$/.test(g('pin'))||num.some(k=>!(Number(g(k))>=0))||Number(g('commissionRate'))>100||!val('branchName')||!['bkash','nagad','rocket','hotlinePhone','whatsappNumber'].every(k=>phoneOK(g(k))))return toast(T('Check the PIN, amounts and numbers.','পিন, টাকা ও নম্বর যাচাই করুন।'));
+ const n={pin:g('pin'),url:val('url')===SHEET_API_URL?'':val('url')};
+ num.forEach(k=>n[k]=Number(g(k)));
+ ['bkash','nagad','rocket','hotlinePhone','whatsappNumber'].forEach(k=>n[k]=g(k));
+ ['branchName','tgToken','tgChat','feeMode','noticeEn','noticeBn'].forEach(k=>n[k]=val(k));
+ ['cod','regOpen','wdOpen'].forEach(k=>n[k]=$('set_'+k).checked?'1':'0');
+ n.villageFees=JSON.stringify(V.map((v,i)=>Math.max(0,Number($('vf_'+i).value)||0)));
+ Object.assign(S.set,n);S.adminKey=val('key');
+ Object.keys(n).filter(k=>k!=='pin'&&k!=='url').forEach(name=>send({action:'saveSetting',name,value:n[name]}));
+ if(save())toast(T('Saved','সংরক্ষিত'));render();
 }
 function reset(){ask(T('Erase all orders and changes on this device?','এই ডিভাইসের সব অর্ডার ও পরিবর্তন মুছবেন?'),()=>{const l=S.lang,u=S.set.url,k=S.adminKey;S=seed();Object.assign(S,{lang:l,adminKey:k,outbox:[]});S.set.url=u;save();render();refresh()})}
 
 function edit(id){
  draft={...(find('products',id)||{id:'',cat:'gas',brand:'',size:'',en:'',bn:'',den:'',dbn:'',price:0,newPrice:0,stock:0,on:true,img:''})};
  const f=(k,a,b,type='text')=>`<label>${T(a,b)}<input type="${type}" min="0" value="${esc(draft[k])}" oninput="draft.${k}=this.value"></label>`;
- modal(`<label>${T('Category','ধরন')}<select onchange="draft.cat=this.value;preview()">${Object.entries(CATS).map(([k,v])=>opt(k,L(v),draft.cat)).join('')}</select></label>${f('brand','Brand','ব্র্যান্ড')}${f('size','Size / unit (e.g. 12 kg)','সাইজ / একক (যেমন 12 kg)')}${f('en','Name (English)','নাম (ইংরেজি)')}${f('bn','Name (Bangla)','নাম (বাংলা)')}${f('den','Info (English)','তথ্য (ইংরেজি)')}${f('dbn','Info (Bangla)','তথ্য (বাংলা)')}${f('price','Price / refill price ৳','দাম / রিফিল দাম ৳','number')}${f('newPrice','New cylinder / jar price ৳ (0 = none)','নতুন সিলিন্ডার / জারের দাম ৳ (০ = নেই)','number')}${f('stock','Stock quantity','স্টক সংখ্যা','number')}<label><input type="checkbox" ${draft.on?'checked':''} onchange="draft.on=this.checked"> ${T('Available for sale','বিক্রির জন্য চালু')}</label>
+ modal(`<label>${T('Category','ধরন')}<select onchange="draft.cat=this.value;preview()">${Object.entries(CATS).map(([k,v])=>opt(k,L(v),draft.cat)).join('')}</select></label>${f('brand','Brand','ব্র্যান্ড')}${f('size','Size / unit (e.g. 12 kg)','সাইজ / একক (যেমন 12 kg)')}${f('en','Name (English)','নাম (ইংরেজি)')}${f('bn','Name (Bangla)','নাম (বাংলা)')}${f('den','Info (English)','তথ্য (ইংরেজি)')}${f('dbn','Info (Bangla)','তথ্য (বাংলা)')}${f('price','Price / refill price ৳','দাম / রিফিল দাম ৳','number')}${f('newPrice','New cylinder / jar price ৳ (0 = none)','নতুন সিলিন্ডার / জারের দাম ৳ (০ = নেই)','number')}${f('deliveryFee','Delivery Charge ৳','ডেলিভারি চার্জ ৳','number')}${f('stock','Stock quantity','স্টক সংখ্যা','number')}<label><input type="checkbox" ${draft.on?'checked':''} onchange="draft.on=this.checked"> ${T('Available for sale','বিক্রির জন্য চালু')}</label>
  <label>${T('Image URL (needs internet)','ছবির URL (ইন্টারনেট লাগবে)')}<input id="url" value="${draft.img.startsWith('data:')?'':esc(draft.img)}" oninput="draft.img=this.value.trim();preview()"></label><label>${T('Or upload a photo','অথবা ছবি আপলোড')}<input type="file" accept="image/*" onchange="upload(this.files[0])"></label><div id="prev" style="width:140px;margin-top:8px"></div>
  <div class="row">${btn(T('Save product','পণ্য সংরক্ষণ'),'saveProduct()','pri')}${btn(T('Default picture','ডিফল্ট ছবি'),"draft.img='';$('url').value='';preview()")}${btn(T('Cancel','বাতিল'),'shut()')}</div>`);
  preview();
@@ -395,7 +472,7 @@ function upload(file){
  r.readAsDataURL(file);
 }
 function saveProduct(){
- const d=draft;d.brand=d.brand.trim();d.size=d.size.trim();d.price=Number(d.price);d.newPrice=Number(d.newPrice);d.stock=Math.floor(Number(d.stock));
+ const d=draft;d.brand=d.brand.trim();d.size=d.size.trim();d.price=Number(d.price);d.newPrice=Number(d.newPrice);d.stock=Math.floor(Number(d.stock));d.deliveryFee=Math.max(0,Number(d.deliveryFee)||0);
  if(!d.en.trim()||!d.bn.trim()||!(d.price>0)||!(d.stock>=0)||!(d.newPrice>=0)||(d.cat==='gas'&&!(d.newPrice>0)))return toast(T('Enter both names, valid prices and stock.','দুই ভাষার নাম, সঠিক দাম ও স্টক দিন।'));
  const old=JSON.stringify(S.products),i=S.products.findIndex(p=>p.id===d.id);
  if(d.img.length>49000)return toast(T('Picture or link is too large for Google Sheets.','ছবি বা লিংক গুগল শিটের জন্য বেশি বড়।'));
