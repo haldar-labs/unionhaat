@@ -141,7 +141,7 @@ function waLink(){
 }
 function contact(){
  const tel='tel:+'+intl(S.set.hotlinePhone),a=(call,wa)=>`<a href="${tel}">📞 ${call}</a> <a class="wa" target="_blank" rel="noopener" href="${esc(waLink())}" onclick="this.href=waLink()">💬 ${wa}</a>`;
- $('strip').innerHTML=`<b>${esc(S.set.hotlinePhone)}</b> ${a(T('Call to Order','ফোনে অর্ডার'),T('WhatsApp Order','হোয়াটসঅ্যাপ অর্ডার'))}`;
+ $('strip').innerHTML=`${a(T('Call to Order','ফোনে অর্ডার'),T('WhatsApp Order','হোয়াটসঅ্যাপ অর্ডার'))}`;
  $('dock').innerHTML=a(T('Call','ফোনে অর্ডার'),T('WhatsApp','হোয়াটসঅ্যাপ'));
 }
 const apiUrl=()=>S.set.url||(SHEET_API_URL.startsWith('http')?SHEET_API_URL:'');
@@ -179,7 +179,6 @@ function render(){
  document.documentElement.lang=S.lang;
  const count=lines().reduce((a,c)=>a+c.qty,0);
  const tabs=[['shop','Shop','দোকান'],['join','Shop Registration','দোকান নিবন্ধন'],['mine','My Orders','আমার অর্ডার']];
- if(admin)tabs.push(['admin','Admin','অ্যাডমিন']);
  $('head').innerHTML=`<div class="row between"><div><h1>${T('UnionHaat','ইউনিয়নহাট')}</h1><small>${esc(hub(S.lang==='bn'))} ${T('Hub • Gas, Water & Rice','হাব • গ্যাস, পানি ও চাল')}</small><br><small>${synced?'🟢 '+T('Synced with Google Sheet','গুগল শিটের সাথে সিঙ্ক'):'🟠 '+T('Offline Cache','অফলাইন ক্যাশ')}</small></div><div class="row">${btn(T('বাংলা','English'),'setLang()')}${btn('🛒 '+N(count),'openCart()','on',`aria-label="${T('Cart','কার্ট')}"`)}</div></div><nav class="row" style="margin-top:8px">${tabs.map(t=>btn(T(t[1],t[2]),`go('${t[0]}')`,tab===t[0]?'on':'')).join('')}</nav>`;
  $('foot').innerHTML=`<p onclick="secret()" style="user-select:none">© 2026 ${T('UnionHaat','ইউনিয়নহাট')}</p><p>${esc(hub(S.lang==='bn'))}${S.set.branchName==='Kadambari Union'?T(', Rajoir, Madaripur',', রাজৈর, মাদারীপুর'):''}</p><p>${T('Developer','ডেভেলপার')}: <a href="mailto:manis.programmer@gmail.com">manis.programmer@gmail.com</a></p><p>${T('Hotline / MFS','হটলাইন / মোবাইল ব্যাংকিং')}: <a href="tel:01774460656">01774460656</a></p>`;
  contact();
@@ -245,11 +244,31 @@ function order(){
  items.forEach(c=>c.p.stock-=c.qty);
  const channel=admin&&F.channel||'web';
  S.orders.unshift({channel,mine:channel==='web',sync:apiUrl()?'waiting':'',id:'UH-'+Math.random().toString(36).slice(2,12).toUpperCase(),date:Date.now(),items:items.map(c=>({id:c.id,cat:c.p.cat,en:full(c.p,'en'),bn:full(c.p,'bn'),mode:c.mode,qty:c.qty,price:price(c.p,c.mode)})),...t,name,phone,v:+F.v,addr,pay:F.pay,trx,status:'pending',shop:''});
- S.cart=[];F.trx='';F.channel='web';if(!save())return;send({action:'createOrder',order:S.orders[0]});closeCart();go('mine');toast(T('Order placed','অর্ডার সম্পন্ন হয়েছে'));
+ S.cart=[];F.trx='';F.channel='web';if(!save())return;send({action:'createOrder',order:S.orders[0]});closeCart();results=null;note='';if(channel!=='web')atab='orders';go(channel==='web'?'mine':'admin');toast(T('Order placed','অর্ডার সম্পন্ন হয়েছে'));
 }
-const source=o=>o.shop?esc(find('shops',o.shop)?.name||T('Removed shop','মুছে ফেলা দোকান')):T('Main Hub','প্রধান কেন্দ্র');
-const orderCard=(o,extra='')=>`<div class="card"><div class="row between"><b>${o.id}</b><span class="badge">${L(ST[o.status])}</span></div><small>${new Date(o.date).toLocaleString(S.lang==='bn'?'bn-BD':'en-GB')}</small><br>${o.items.map(i=>`${esc(T(i.en,i.bn))} ${modeName(i.mode,i.cat)} × ${N(i.qty)}`).join('<br>')}<br><b>${M(o.total)}</b> (${T('delivery','ডেলিভারি')} ${M(o.fee)})<br>${L(PAY[o.pay])} ${o.trx?'TrxID: '+esc(o.trx):''}<br>${T('Fulfilled by','সরবরাহকারী')}: ${source(o)}${o.channel&&o.channel!=='web'?' ('+esc(o.channel)+')':''}${o.sync?`<br><b class="bad">${o.sync==='failed'?T('Not accepted. Please call us.','গৃহীত হয়নি। আমাদের ফোন করুন।'):T('Not sent yet. Please call to confirm.','এখনো পাঠানো হয়নি। নিশ্চিত করতে ফোন করুন।')}</b>`:''}${extra}</div>`;
-function mineView(){$('app').innerHTML=`<h2>${T('My Orders','আমার অর্ডার')}</h2>`+(S.orders.filter(o=>o.mine).map(o=>orderCard(o)).join('')||`<p>${T('No orders yet.','এখনো কোনো অর্ডার নেই।')}</p>`+btn(T('Go to shop','দোকানে যান'),"go('shop')",'pri'))}
+const source=o=>o.shopName?esc(o.shopName):o.shop?esc(find('shops',o.shop)?.name||T('Removed shop','মুছে ফেলা দোকান')):T('Main Hub','প্রধান কেন্দ্র');
+const orderCard=(o,extra='')=>`<div class="card"><div class="row between"><b>${o.id}</b><span class="badge">${L(ST[o.status])}</span></div><small>${new Date(o.date).toLocaleString(S.lang==='bn'?'bn-BD':'en-GB')}</small><br>${o.items.map(i=>`${esc(T(i.en,i.bn))} ${modeName(i.mode,i.cat)} × ${N(i.qty)}`).join('<br>')}${o.v!==undefined?'<br>'+T('Village','গ্রাম')+': '+L(V[o.v]):''}${o.phone?'<br>'+T('Phone','ফোন')+': '+esc(o.phone):''}<br><b>${M(o.total)}</b> (${T('delivery','ডেলিভারি')} ${M(o.fee)})<br>${L(PAY[o.pay])} ${o.trx?'TrxID: '+esc(o.trx):''}<br>${T('Fulfilled by','সরবরাহকারী')}: ${source(o)}${o.channel&&o.channel!=='web'?' ('+esc(o.channel)+')':''}${o.sync?`<br><b class="bad">${o.sync==='failed'?T('Not accepted. Please call us.','গৃহীত হয়নি। আমাদের ফোন করুন।'):T('Not sent yet. Please call to confirm.','এখনো পাঠানো হয়নি। নিশ্চিত করতে ফোন করুন।')}</b>`:''}${extra}</div>`;
+let results=null,note='',seq=0;
+function mineView(){
+ const list=results||S.orders.filter(o=>o.mine);
+ $('app').innerHTML=`<h2>${T('My Orders','আমার অর্ডার')}</h2><div class="card"><label for="track">${T('Track by Order ID or phone number','অর্ডার আইডি বা ফোন নম্বর দিয়ে খুঁজুন')}</label><input id="track" value="${esc(F.track)}" placeholder="UH-… / 01…" oninput="F.track=this.value" onkeydown="if(event.key==='Enter')trackOrders()"><div class="row" style="margin-top:8px">${btn(T('Search','খুঁজুন'),'trackOrders()','pri')}${results?btn(T('Show my history','আমার ইতিহাস'),"seq++;results=null;note='';F.track='';render()"):''}</div></div>
+ <p role="status">${note}</p>${list.map(o=>orderCard(o)).join('')}${!list.length&&!note?`<p>${results?T('No order found. Check the ID or phone number.','কোনো অর্ডার পাওয়া যায়নি। আইডি বা ফোন নম্বর যাচাই করুন।'):T('No orders saved on this device yet.','এই ডিভাইসে এখনো কোনো অর্ডার নেই।')}</p>`:''}`;
+}
+async function trackOrders(){
+ const raw=String(F.track||'').trim().replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d)),ph=digits(raw).replace(/^\+?88/,''),q=phoneOK(ph)?ph:raw.toUpperCase();
+ if(!phoneOK(q)&&!/^(UH|KB)-[A-Z0-9]{4,20}$/.test(q))return toast(T('Enter a full Order ID or 11-digit phone number.','পূর্ণ অর্ডার আইডি বা ১১ সংখ্যার ফোন দিন।'));
+ const mine=++seq,local=S.orders.filter(o=>o.id===q||o.phone===q);
+ results=local;note=apiUrl()?T('Searching…','খোঁজা হচ্ছে…'):T('Searching this device only.','শুধু এই ডিভাইসে খোঁজা হয়েছে।');render();
+ if(!apiUrl())return;
+ try{
+  const r=await api({action:'trackOrder',q});if(!r.ok)throw r;
+  if(mine!==seq)return;
+  const map=new Map(local.map(o=>[o.id,o]));
+  r.orders.forEach(o=>{const l=map.get(o.id);map.set(o.id,l?{...l,...o,phone:l.phone,trx:l.trx,sync:''}:o)});
+  results=[...map.values()].sort((a,b)=>b.date-a.date);note='';
+ }catch(e){if(mine!==seq)return;note=T('Online search failed. Only orders saved on this device are shown. Please call us.','অনলাইনে খোঁজা যায়নি। শুধু এই ডিভাইসের অর্ডার দেখানো হচ্ছে। আমাদের ফোন করুন।')}
+ render();
+}
 
 function joinView(){
  $('app').innerHTML=`<h2>${T('Become a partner shop','সহযোগী দোকান হোন')}</h2><p>${T('Supply orders as our backup shop.','ব্যাকআপ দোকান হিসেবে অর্ডার সরবরাহ করুন।')}</p><div class="card">${field('sname',T('Shop name','দোকানের নাম'))}${field('owner',T('Owner name','মালিকের নাম'))}${field('sphone',T('Phone','ফোন'),'tel')}${villages('sv')}<label>${T('Categories supplied','যেসব পণ্য সরবরাহ করেন')}</label><div class="row">${Object.entries(CATS).map(([k,v])=>`<label><input type="checkbox" ${F['c_'+k]?'checked':''} onchange="F.c_${k}=this.checked"> ${L(v)}</label>`).join('')}</div>${field('notes',T('Notes','মন্তব্য'))}<p style="margin-top:12px">${btn(T('Send application','আবেদন পাঠান'),'apply()','pri')}</p></div>`;
